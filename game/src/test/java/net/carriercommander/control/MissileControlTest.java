@@ -20,13 +20,15 @@ class MissileControlTest {
 
 	/**
 	 * Minie's native library is normally loaded by the application bootstrap;
-	 * the test JVM loads the extracted copy (see game/build.gradle) and has to
-	 * run Minie's post-initialization hook before any RigidBodyControl exists.
+	 * the test JVM loads the copy unpacked by game/build.gradle and has to run
+	 * Minie's post-initialization hook before any RigidBodyControl exists.
 	 */
 	@BeforeAll
 	static void loadBullet() throws Exception {
-		String path = System.getProperty("java.library.path", "") + "/native/linux/x86_64/libbulletjme.so";
-		System.load(new java.io.File(path).getAbsolutePath());
+		String dir = System.getProperty("minie.natives.dir",
+				"build/native-lib/native/linux/x86_64");
+		String path = new java.io.File(dir, "libbulletjme.so").getAbsolutePath();
+		System.load(path);
 		Class<?> nativeLibrary = Class.forName("com.jme3.bullet.util.NativeLibrary");
 		for (java.lang.reflect.Method method : nativeLibrary.getDeclaredMethods()) {
 			if (method.getName().equals("postInitialization")) {

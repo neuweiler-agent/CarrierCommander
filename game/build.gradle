@@ -89,6 +89,32 @@ tasks.withType(Test).configureEach {
 
     useJUnitPlatform()
 
+    // Minie ships libbulletjme.so inside its jar; the lib/x86_64 entries are
+    // Android builds, the desktop Linux build lives in native/linux/x86_64.
+    // Unpack it and hand the path to the test JVM so tests that construct a
+    // RigidBodyControl (e.g. MissileControl) can load the native library.
+    doFirst {
+        def nativesDir = layout.buildDirectory.dir('native-lib').get().asFile
+        nativesDir.deleteDir()
+        nativesDir.mkdirs()
+        configurations.runtimeClasspath.each { jar ->
+            if (jar.name.startsWith('Minie')) {
+                new java.util.zip.ZipFile(jar).withCloseable { zip ->
+                    zip.entries().each { entry ->
+                        if (entry.name.startsWith('native/linux/x86_64/')
+                            && !entry.isDirectory() && entry.size > 0) {
+                            def target = new File(nativesDir, entry.name)
+                            target.parentFile.mkdirs()
+                            target.bytes = zip.getInputStream(entry).bytes
+                        }
+                    }
+                }
+            }
+        }
+        def libDir = new File(nativesDir, 'native/linux/x86_64')
+        systemProperty 'minie.natives.dir', libDir.absolutePath
+    }
+
     testLogging {
         events 'failed'
         exceptionFormat = 'full'
