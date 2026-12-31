@@ -23,7 +23,14 @@ import java.util.List;
 @NoArgsConstructor(force = true) // required for serializer
 public class MessagePlayerState extends AbstractMessage {
 
-	/** true when this is the first snapshot the client receives */
-	private final boolean first;
-	private final List<PlayerState> playerStates;
+        /**
+         * true when this is the first snapshot the client receives. A first
+         * snapshot is the whole world; a later one is only the change, so a
+         * receiver may replace its view of the listed players instead of
+         * merging into it.
+         */
+        private final boolean first;
+
+        /** The states of the players this snapshot covers, in player id order. */
+        private final List<PlayerState> playerStates;
 }

@@ -37,14 +37,14 @@ import com.jme3.network.MessageListener;
 import net.carriercommander.network.messages.MessagePlayerReady;
 import net.carriercommander.network.messages.MessagePlayerState;
 import net.carriercommander.network.messages.MessagePlayerUpdate;
+import net.carriercommander.network.model.player.PlayerData;
 import net.carriercommander.network.model.player.PlayerState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Handles client messages on the server: item updates (relayed via
- * {@link PlayerManager}) and ready signals (forwarded to the
- * {@link SessionManager}).
+ * Host side message dispatch: the item updates a player replicates go into its
+ * {@link PlayerData}, the hits it reports are relayed to everybody else.
  */
 public class PlayerMessageListener implements MessageListener<HostedConnection> {
 
@@ -62,10 +62,18 @@ public class PlayerMessageListener implements MessageListener<HostedConnection> 
         public void messageReceived(HostedConnection hostedConnection, Message message) {
                 int connectionId = hostedConnection.getId();
                 if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
-                        playerManager.updatePlayer(connectionId, messagePlayerUpdate);
+                        // the connection id decides who is talking, not the payload
+                        if (messagePlayerUpdate.getPlayerId() != connectionId) {
+                                logger.error("player {} reported the state of player {} - using the connection id",
+                                                connectionId, messagePlayerUpdate.getPlayerId());
+                        }
                         if (logger.isTraceEnabled()) {
                                 logger.trace("playerData received from {}: {}", messagePlayerUpdate.getPlayerId(), messagePlayerUpdate.getItemData());
                         }
+                        // the session filters the hits of the message before they
+                        // go out, so a stale or repeated hit is not relayed twice
+                        playerManager.updatePlayer(connectionId, messagePlayerUpdate,
+                                        sessionManager::filterRelayedHits);
                         return;
                 }
                 if (message instanceof MessagePlayerState messagePlayerState) {
@@ -75,7 +83,7 @@ public class PlayerMessageListener implements MessageListener<HostedConnection> 
                         for (PlayerState playerState : messagePlayerState.getPlayerStates()) {
                                 if (playerState.getPlayerId() != connectionId) {
                                         logger.error("player {} reported the state of player {} - using the connection id",
-                                                connectionId, playerState.getPlayerId());
+                                                        connectionId, playerState.getPlayerId());
                                 }
                                 sessionManager.playerUpdate(connectionId, playerState);
                         }

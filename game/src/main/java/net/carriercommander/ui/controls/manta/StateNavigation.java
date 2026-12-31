@@ -7,6 +7,7 @@ import com.simsilica.lemur.component.IconComponent;
 import com.simsilica.lemur.component.QuadBackgroundComponent;
 import net.carriercommander.StatePlayer;
 import net.carriercommander.control.PlayerControl;
+import net.carriercommander.network.combat.WeaponType;
 import net.carriercommander.objects.PlayerItem;
 import net.carriercommander.ui.controls.NavigationState;
 import net.carriercommander.ui.controls.widgets.*;
@@ -94,10 +95,10 @@ public class StateNavigation extends NavigationState {
 		setActiveUnit(getState(StatePlayer.class).setActiveUnit(PlayerItem.Type.MANTA, id));
 		lastSelectedManta = id;
 
-		PlayerControl.WeaponType selectedWeapon = getPlayerControl().getWeaponType();
-		buttonCanon.setSelected(selectedWeapon == PlayerControl.WeaponType.CANON);
-		buttonMissile.setSelected(selectedWeapon == PlayerControl.WeaponType.MISSILE);
-		buttonBomb.setSelected(selectedWeapon == PlayerControl.WeaponType.BOMB);
+		WeaponType selectedWeapon = getPlayerControl().getWeaponType();
+		buttonCanon.setSelected(selectedWeapon == WeaponType.CANON);
+		buttonMissile.setSelected(selectedWeapon == WeaponType.MISSILE);
+		buttonBomb.setSelected(selectedWeapon == WeaponType.BOMB);
 		buttonRearView.setSelected(getActiveUnit().isRearView());
 		buttonRadar.setSelected(true); // TODO
 	}
@@ -119,15 +120,15 @@ public class StateNavigation extends NavigationState {
 	}
 
 	private void weaponCanon() {
-		getPlayerControl().setWeaponType(PlayerControl.WeaponType.CANON);
+		getPlayerControl().setWeaponType(WeaponType.CANON);
 	}
 
 	private void weaponMissile() {
-		getPlayerControl().setWeaponType(PlayerControl.WeaponType.MISSILE);
+		getPlayerControl().setWeaponType(WeaponType.MISSILE);
 	}
 
 	private void weaponBomb() {
-		getPlayerControl().setWeaponType(PlayerControl.WeaponType.BOMB);
+		getPlayerControl().setWeaponType(WeaponType.BOMB);
 	}
 
 	private void levelOff() {

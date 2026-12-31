@@ -39,6 +39,7 @@ import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.CameraNode;
 import com.jme3.scene.Spatial;
 import net.carriercommander.control.PlaneControl;
+import net.carriercommander.network.model.player.ItemType;
 import net.carriercommander.ui.AbstractState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,7 +77,7 @@ public class Manta extends PlayerItem {
 	}
 
 	private void createPlaneControl(CollisionShape collisionShape) {
-		PlaneControl control = new 	PlaneControl(collisionShape, MASS);
+		PlaneControl control = new PlaneControl(collisionShape, MASS, ItemType.manta);
 		addControl(control);
 		control.setDamping(0.1f, 0.5f);
 	}

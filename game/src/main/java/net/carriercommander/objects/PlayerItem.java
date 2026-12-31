@@ -39,6 +39,7 @@ import com.jme3.scene.CameraNode;
 import com.jme3.scene.Node;
 import com.jme3.water.WaterFilter;
 import net.carriercommander.control.ShipControl;
+import net.carriercommander.network.model.player.ItemType;
 
 /**
  * @author Michael Neuweiler
@@ -57,8 +58,9 @@ public abstract class PlayerItem extends GameItem {
 		this.camNode = camNode;
 	}
 
-	protected ShipControl createShipControl(CollisionShape collisionShape, WaterFilter water, float length, float width, float height, float mass, float veritcalOffset) {
-		ShipControl shipControl = new ShipControl(collisionShape, mass, water);
+	protected ShipControl createShipControl(CollisionShape collisionShape, WaterFilter water,
+			float length, float width, float height, float mass, float veritcalOffset, ItemType itemType) {
+		ShipControl shipControl = new ShipControl(collisionShape, mass, water, itemType);
 
 		shipControl.setRudderPositionZ(length / 2);
 		shipControl.setVerticalOffset(veritcalOffset);

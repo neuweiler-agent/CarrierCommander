@@ -37,6 +37,7 @@ import com.jme3.bullet.collision.shapes.CollisionShape;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import net.carriercommander.effects.ImpactProjectile;
+import net.carriercommander.network.model.player.ItemType;
 
 /**
  * Controller for projectiles
@@ -44,43 +45,43 @@ import net.carriercommander.effects.ImpactProjectile;
  * @author Michael Neuweiler
  */
 public class ProjectileControl extends PlayerControl {
-	private static final int INITIAL_SPEED = 100;
-	private static final float FUEL_CONSUMPTION_PER_CYCLE = 0.1f;
+        private static final int INITIAL_SPEED = 100;
+        private static final float FUEL_CONSUMPTION_PER_CYCLE = 0.1f;
 
-	private static final Vector3f gravity = Vector3f.ZERO;
-	private final Vector3f velocity;
-	private final ImpactProjectile effectImpact;
+        private static final Vector3f gravity = Vector3f.ZERO;
+        private final Vector3f velocity;
+        private final ImpactProjectile effectImpact;
 
-	public ProjectileControl(CollisionShape shape, float mass, Quaternion rotation, ImpactProjectile effectImpact) {
-		super(shape, mass);
-		this.effectImpact = effectImpact;
-		velocity = rotation.mult(Vector3f.UNIT_Z).mult(INITIAL_SPEED);
-	}
+        public ProjectileControl(CollisionShape shape, float mass, Quaternion rotation, ImpactProjectile effectImpact) {
+                super(shape, mass, ItemType.projectile);
+                this.effectImpact = effectImpact;
+                velocity = rotation.mult(Vector3f.UNIT_Z).mult(INITIAL_SPEED);
+        }
 
-	@Override
-	public void prePhysicsTick(PhysicsSpace arg0, float tpf) {
-		setGravity(gravity);
-		setLinearVelocity(velocity);
-		fuel -= FUEL_CONSUMPTION_PER_CYCLE * tpf;
-	}
+        @Override
+        public void prePhysicsTick(PhysicsSpace arg0, float tpf) {
+                setGravity(gravity);
+                setLinearVelocity(velocity);
+                fuel -= FUEL_CONSUMPTION_PER_CYCLE * tpf;
+        }
 
-	@Override
-	public void update(float tpf) {
-		super.update(tpf);
-		if (fuel < 0) {
-			destroyItem();
-		}
-	}
+        @Override
+        public void update(float tpf) {
+                super.update(tpf);
+                if (fuel < 0) {
+                        destroyItem();
+                }
+        }
 
-	@Override
-	public void collision(PhysicsCollisionEvent event) {
-		super.collision(event);
-		if (event.getObjectA() == this || event.getObjectB() == this) {
-			destroyItem();
+        @Override
+        public void collision(PhysicsCollisionEvent event) {
+                super.collision(event);
+                if (event.getObjectA() == this || event.getObjectB() == this) {
+                        destroyItem();
 
-			if (effectImpact != null && getSpatial().getParent() != null) {
-				effectImpact.play(getSpatial().getWorldTranslation());
-			}
-		}
-	}
+                        if (effectImpact != null && getSpatial().getParent() != null) {
+                                effectImpact.play(getSpatial().getWorldTranslation());
+                        }
+                }
+        }
 }

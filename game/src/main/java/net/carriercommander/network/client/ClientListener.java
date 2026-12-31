@@ -37,6 +37,7 @@ import com.jme3.network.ClientStateListener.DisconnectInfo;
 import com.jme3.network.Message;
 import com.jme3.network.MessageListener;
 import net.carriercommander.network.messages.MessageGameStart;
+import net.carriercommander.network.messages.MessageHit;
 import net.carriercommander.network.messages.MessageInitPlayer;
 import net.carriercommander.network.messages.MessagePlayerAdded;
 import net.carriercommander.network.messages.MessagePlayerReady;
@@ -46,6 +47,9 @@ import net.carriercommander.network.messages.MessagePlayerUpdate;
 import net.carriercommander.network.model.player.PlayerData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import java.util.List;
+
 
 /**
  * Handles all messages from the host on the network thread.
@@ -86,7 +90,11 @@ public class ClientListener implements MessageListener<Client>, ClientStateListe
         @Override
         public void messageReceived(Client source, Message message) {
                 if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
-                        sceneManager.updatePlayer(messagePlayerUpdate.getPlayerId(), messagePlayerUpdate.getItemData());
+                        int playerId = messagePlayerUpdate.getPlayerId();
+                        sceneManager.updatePlayer(playerId, messagePlayerUpdate.getItemData());
+                        for (MessageHit hit : messagePlayerUpdate.getHits()) {
+                                sceneManager.applyHit(hit);
+                        }
                         return;
                 }
                 if (message instanceof MessagePlayerAdded messagePlayerAdded) {
@@ -94,7 +102,7 @@ public class ClientListener implements MessageListener<Client>, ClientStateListe
                         sceneManager.setMyPlayerId(messagePlayerAdded.getId());
                         logger.info("assigned player id {}", messagePlayerAdded.getId());
                         // send our current items so the new player sees us immediately
-                        source.send(new MessagePlayerUpdate(playerData.getId(), playerData.getAllItems()));
+                        source.send(new MessagePlayerUpdate(playerData.getId(), playerData.getAllItems(), List.of()));
                         return;
                 }
                 if (message instanceof MessagePlayerRemoved messagePlayerRemoved) {
@@ -102,8 +110,13 @@ public class ClientListener implements MessageListener<Client>, ClientStateListe
                         return;
                 }
                 if (message instanceof MessagePlayerState messagePlayerState) {
-                        // full world snapshot for a client which joined a running game (NET-8)
-                        logger.info("world snapshot received: {} remote player states", messagePlayerState.getPlayerStates().size());
+                        // full world snapshot for a client which joined a running game (NET-8),
+                        // or the change of one player while the game is running
+                        logger.info("player state received: {} player states", messagePlayerState.getPlayerStates().size());
+                        // our own slice carries the health the host accepted for our
+                        // items, so a late join does not resurrect a sunk carrier and a
+                        // host correction converges on what everybody else sees
+                        playerData.syncHealthFromSnapshot(messagePlayerState.getPlayerStates());
                         sceneManager.applyPlayerStates(messagePlayerState.getPlayerStates());
                         return;
                 }

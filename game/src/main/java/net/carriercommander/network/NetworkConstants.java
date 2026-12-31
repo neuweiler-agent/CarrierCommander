@@ -54,4 +54,31 @@ public interface NetworkConstants {
          * server update instead.
          */
         float INTERPOLATION_SNAP_DISTANCE = 150f;
+
+        /**
+         * Minimum time (seconds) between two hits an item takes credit for, so a
+         * single physics contact reported over several ticks does not shred it.
+         */
+        float HIT_COOLDOWN = 0.25f;
+
+        /**
+         * How long (seconds) a client remembers an applied hit, so the same
+         * relayed message is not applied twice while its victim is still in
+         * the scene.
+         */
+        float HIT_MEMORY = 10f;
+
+        /**
+         * Health points a forged update may give an item back in one update,
+         * i.e. per 1/20 s tick: the host clamps anything above it, so a repair
+         * is a trickle instead of a jump back to full health.
+         */
+        int REPAIR_PER_UPDATE = 10;
+
+        /**
+         * How many relayed hits the host remembers before it drops the least
+         * recently used ones, so a long game does not grow the bookkeeping
+         * without bound.
+         */
+        int RELAYED_HITS_MEMORY = 1000;
 }

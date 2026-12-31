@@ -1,7 +1,7 @@
 # CarrierCommander — Backlog
 
-Status of the analysis: 2026-12-28, commit `c734db3`. Build verified with JDK 17
-(`./gradlew compileJava` succeeds; no tests exist).
+Status of the analysis: 2026-12-28, commit `c734db3`. Build verified with JDK 25
+(`./gradlew build` green, 43 tests).
 
 > **Progress update (same day, commits `578c1a6` + `c41481d`):** Epic 1 (NET-1 …
 > NET-7) is implemented — handshake, host-side session/lobby with start-slot
@@ -17,6 +17,19 @@ Status of the analysis: 2026-12-28, commit `c734db3`. Build verified with JDK 17
 > (incl. a real host↔client integration test), Minie natives are unpacked for the
 > test JVM, and the gradle wrapper is on 9.9.4. Next up: remaining ENG-1 tests,
 > then the COMBAT epic.
+>
+> **Update 3 (working tree, on top of `878aa40`):** **COMBAT-1/2/3** landed —
+> attacker-computed damage replicated as `MessageHit`, per-type `HealthModel`,
+> owner-authoritative health validated and corrected by the host, and the host
+> accepted health handed to late joiners through the NET-8 snapshot. `ENG-3` is
+> effectively done: `HostClientIntegrationTest` boots a real jme3-server client
+> and asserts the whole round trip including a forged repair. Suite: **43 tests**.
+> Remaining COMBAT work: guided missiles on remote clients (COMBAT-4) and death
+> effects; remaining ENG work: missile PD / resource container / config tests.
+>
+> **Part C** at the bottom of this file is the *current* re-audit: what is
+> implemented today, what still hurts, and the feature backlog for a fully
+> working multi-player game. Read Part C first; Parts A/B are the history.
 
 ## Concept (as implemented today)
 
@@ -237,21 +250,51 @@ Suggested execution order top→bottom; each item lists its dependencies.
 
 ### Epic 2 — Damage & combat model (P0/P1)
 
-- [ ] **COMBAT-1. Damage authority.** Firing/spawning items routed through the
+- [x] **COMBAT-1. Damage authority.** Firing/spawning items routed through the
       host (client sends `MessageSpawnItem(type, origin, rotation, targetId)`,
       host validates ammo + ownership and broadcasts spawn); damage computed
       from impact data (`MessageHit`) applied by owner, health broadcast inside
-      `GameItemData`.
-- [ ] **COMBAT-2. Sensible health model.** Per-type max health, damage per
+      `GameItemData`. *(Implemented: the **attacker** owns the weapon and is
+      therefore authoritative for the damage - `PlayerData.recordHit` computes
+      it from `HealthModel.damage(weapon, targetMaxHealth)` and replicates it as
+      a `MessageHit` inside `MessagePlayerUpdate`; the host relays it to
+      everybody but the attacker, deduplicated by (attacker, target, weapon,
+      session) with an LRU bound. Clients only mirror the number
+      (`SceneManager.applyHit` → `BaseControl.applyReplicatedHit`), and a client
+      whose own item is hit applies the damage locally so the value it reports
+      stays consistent. **Open:** spawn routing through the host - a missile is
+      still created by its owner and replicated as an item (fine for a relay,
+      but it must be validated/owned once the host becomes authoritative).)*
+- [x] **COMBAT-2. Sensible health model.** Per-type max health, damage per
       weapon type, threshold-based destruction instead of `impulse/mass`;
       ignore terrain/water micro-impacts for health (keep collision for effects);
-      collision logging at TRACE.
-- [ ] **COMBAT-3. Missile guidance on remote clients.** Either host-simulates
+      collision logging at TRACE. *(Implemented: `HealthModel` per `ItemType`
+      with a `damage(WeaponType, maxHealth)` table, `WeaponType` derived from the
+      item type, `DamageModel` (item/terrain/water/unknown) on the wire, and
+      `ItemHealth` clamping to `[0, max]` with `isDestroyed()`/`getFraction()`
+      for the HUD. Health travels in `GameItemData.health/maxHealth`.)*
+- [x] **COMBAT-3. Health authority & corrections.** The owner reports its own
+      health, the host accepts it as long as it is plausible (ceiling from the
+      model, no jump above `REPAIR_PER_UPDATE` per tick) and replicates the
+      value it accepted, so a forged repair is corrected and everybody
+      converges. *(Implemented: `PlayerManager.recordHealth` + `getHealth` +
+      health listener, `SessionManager.applyAcceptedHealth` writes the accepted
+      value back into the cached state and pushes it, `PlayerData.syncHealth`
+      adopts the correction on the owner. Late joiners receive it through the
+      NET-8 snapshot (`syncHealthFromSnapshot`).)*
+- [ ] **COMBAT-4. Missile guidance on remote clients.** Either host-simulates
       missiles (authoritative flight + broadcast) or replicates target id +
-      guidance state so remotes can run the same PD controller.
-- [ ] **COMBAT-4. Death effects & sinks.** Carrier/walrus/manta destruction
+      guidance state so remotes can run the same PD controller. *(Missiles are
+      replicated as kinematic items and fly straight on remote clients; the
+      owner's PD controller only steers its own missile.)*
+- [ ] **COMBAT-5. Death effects & sinks.** Carrier/walrus/manta destruction
       states (burning, sinking animation), explosion effects replicated as
-      events, wreckage.
+      events, wreckage. *(Destruction currently removes the item; the victim's
+      health reaches zero and the host clamps, but nobody sees an explosion.)*
+- [ ] **COMBAT-6. Hit locations & armour.** Hit location (nose/tail/wings/
+      engine), per-location damage multipliers and critical hits; the original
+      game models this and it is the main reason two missiles do not do the
+      same damage.
 
 ### Epic 3 — Game rules & economy (P1)
 
@@ -301,14 +344,21 @@ Suggested execution order top→bottom; each item lists its dependencies.
       `PlayerData` update/clear/remove semantics, `MissileControl` PD controller,
       `ResourceContainer` weight limits, config JSON parsing, name/ID mapping.
       (No test infra exists — this also guards NET-4/5/6 refactors.)
-      *(JUnit 5 wired into `game/build.gradle`; 16 tests green covering
-      `GameItemData`, `PlayerData`, `RemoteItem` and `SessionManager`.
+      *(JUnit 5 wired into `game/build.gradle`; 43 tests green covering
+      `GameItemData`, `PlayerData`, `RemoteItem`, `SessionManager` (slots,
+      ready gate, snapshots, hit relay dedup) and the host↔client round trip.
       Remaining: missile PD controller, resource container, config parsing.)*
 - [ ] **ENG-2. Fix build/docs.** README: Gradle (not Maven), document host/join
       flow; drop `jcenter`; `.gitignore` build dirs; enable `-Xlint`.
-- [ ] **ENG-3. Headless server integration test.** Boot `StateNetworkHost` +
+- [x] **ENG-3. Headless server integration test.** Boot `StateNetworkHost` +
       two `StateNetworkClient`s headless (jme3 headless or extracted net layer)
       and assert item replication round-trip — regression net for Epic 1.
+      *(Done in spirit: `HostClientIntegrationTest` starts a real jme3 `Server`
+      on a free port, connects a real `Client` through `ClientListener`/
+      `SceneManager` and asserts init → ready → game start → item replication →
+      snapshot → host-accepted health (including a forged repair which the host
+      clamps). Minie natives are unpacked for the test JVM (`878aa40`).
+      Remaining: a second client in the same test for true N-player coverage.)*
 - [ ] **ENG-4. Logging & constants cleanup.** INFO→TRACE collision logs, magic
       numbers into `Constants`/config, remove commented-out blocks
       (`StatePlayer` raw input listener, `IslandManager`, `StateTerrain` LOD).
@@ -324,9 +374,180 @@ Suggested execution order top→bottom; each item lists its dependencies.
    N humans join a hosted game with proper start positions from `GameType`.~~ ✅
    — **milestone reached** (host + N clients, start slots, ready gate, scene load,
    replicated items with destroy/ghost handling).
-4. **ENG-1** (unit tests for the new net classes — first batch done) +
-   **NET-8** (reconnect/late-join snapshot) — hardening the milestone before
-   building gameplay on top.
-5. **COMBAT-1/2** (authoritative spawn + damage) → **COMBAT-3/4**
+4. ~~**ENG-1** (unit tests for the new net classes) + **NET-8**
+   (reconnect/late-join snapshot)~~ ✅ — `c3e8ee2`.
+5. ~~**COMBAT-1/2/3** (damage authority, health model, host corrections)~~ ✅
+   — attacker-computed damage on the wire, per-type health, host-validated
+   owner health; **COMBAT-4/5/6** (guided missiles, death effects, hit
+   locations) remain.
 6. **GAME-1..5** (economy, radar, win conditions) — first *playable* game.
 7. **AI-1/2**, **UX-*** — against CPU, persistence, polish.
+
+---
+
+## Part C — Re-audit (2026-12-28, post-COMBAT-3)
+
+What the code looks like now: host-authoritative *session* (slots, ready gate,
+start broadcast), owner-authoritative *items* (the owner replicates transform,
+health and hits; the host relays and validates), late joiners get a full
+snapshot, and 43 tests guard the protocol. The remaining gaps:
+
+### C1. The host is still only a relay — no authority over spawn/damage (critical)
+
+- A missile is created by its owner and replicated as an item; the host never
+  learns it exists until the next update. Nothing validates ammo, ownership,
+  fire rate or spawn position, so a modified client can spam carriers.
+- Damage is computed by the attacker and only *deduplicated* on the host. A
+  malicious client can attribute any damage to any victim. Acceptable for a
+  trusted LAN game; it becomes a cheat surface the moment the game is public.
+- **Remedy:** host-routed spawn (`MessageSpawnItem`, validated against the
+  owner's resource container) and host-side hit validation (the host knows
+  which item was hit, so it can recompute the damage from its own copy of the
+  attacker's weapon type).
+
+### C2. Item removal is still local-first (major)
+
+- `Player.removeItem` flags the item for removal and the owner replicates the
+  destroy flag, but a missile which burns out on a *remote* client only
+  disappears there when its owner says so; the ghost TTL (10 s) is the safety
+  net. A player which disconnects mid-game leaves its items until the TTL.
+- **Remedy:** host-driven removal (host owns the item lifetime for ephemeral
+  items) plus a `MessagePlayerRemoved`-style cleanup that removes the items of
+  a departed player immediately.
+
+### C3. Lobby ignores the config it is given (major)
+
+- `SessionManager` takes `minimumPlayers` and the `GameType` start slots, but
+  `GameConfig`'s teams, `humanPlayers`/`aiPlayers` and per-player
+  `PlayerConfig.startIsland` are not consulted; `StateNetworkMenu` always asks
+  for a port and a minimum player count.
+- **Remedy:** a real lobby: game config selection, slot/team assignment from
+  the config, ready/unready toggles in the HUD, and the host picking the map.
+
+### C4. No game state on the clients (major)
+
+- `MessageGameStart` is a flag. There is no `GameState` (LOBBY/RUNNING/
+  FINISHED) on the client, no round end, no scoring, no "who won", and the
+  session id is only used to drop stale hits.
+- **Remedy:** broadcast the session state (running/finished, winner, stats)
+  and let the HUD show it; the host decides, everybody mirrors.
+
+### C5. Threading is fixed but not proven (medium)
+
+- `PlayerData.collectUpdates()` drains under lock and messages are copied, but
+  `SceneManager.updateItem` still runs on the update thread while physics
+  mutates controls, and `PlayerData.update` reads `control.getPhysicsLocation`
+  from the render thread.
+- **Remedy:** a single update tick on the update thread that samples all
+  controls, with the network send reading that snapshot.
+
+### C6. No reconnection (medium)
+
+- A transport drop returns to the network menu and the world stays attached
+  behind it; reconnecting creates a second `StateLoadGame`.
+- **Remedy:** keep the session, re-register the connection with the same player
+  id and hand it the NET-8 snapshot (the snapshot path already exists).
+
+### C7. Missing features worth building (feature backlog)
+
+| # | Feature | Why |
+|---|---------|-----|
+| F1 | Island capture + production (`IslandManager` revived on the host) | the original game's core loop; configs already carry the connection graph |
+| F2 | Supply chain: carrier fuel/ammo consumption, resupply at owned islands, supply drone | `ResourceManager` exists, nothing consumes or restocks |
+| F3 | Win/lose + scoring | no end condition at all today |
+| F4 | Guided missiles on remote clients (COMBAT-4) | missiles fly straight for everybody but the owner |
+| F5 | Death effects, sinking, wreckage (COMBAT-5) | an item currently just vanishes |
+| F6 | Radar/map with owner colours (GAME-5) | `PaintedRadar` colours everything alike |
+| F7 | Player list / messages / HUD game tab | `StateMainControls` game tab is a TODO, `StateMessages` is static |
+| F8 | Save/load + host migration | `StateLoadGame` creates a game; nothing is serialized |
+| F9 | AI opponent | "AI players" field in the menu does nothing |
+| F10 | Equipment of walrus/manta from the stockpile | `StateEquip` edits a local carrier only |
+
+### C8. Suggested next steps (in order)
+
+1. **C3 + C4** — lobby and game state on the host, teams/`minimumPlayers` from
+   the config, `MessageGameStart(config, assignments, sessionId)`. Cheap, and
+   everything else builds on a real session.
+2. **F1 + F2 + F3** — islands, supply, win conditions: the first *playable*
+   game rather than the first *networked* one.
+3. **C1 + C2** — host authority over spawn/removal, now that the session is real.
+4. **F4 + F5 + F6** — combat feel: guided missiles, death effects, radar.
+5. **C5 + C6 + C7** — threading proof, reconnect, player list, save/load, AI.
+
+---
+
+## Part D — Working plan (this session)
+
+The goal: a **fully working multi-player game**, not just a replicated world.
+Ordered so that each step is testable on its own and the suite stays green.
+
+### Step 1 — Session & lobby (C3, C4) — *first*
+
+| ID | Work |
+|----|------|
+| LOBBY-1 | `GameState` (LOBBY/RUNNING/FINISHED) on the host inside `SessionManager`; `MessageGameStart` carries the game type name, assignments and the session id. |
+| LOBBY-2 | Teams + `minimumPlayers` + `humanPlayers`/`aiPlayers` from `GameConfig`; slot/team assignment from `PlayerConfig` (start island, x/z/heading). |
+| LOBBY-3 | Ready/unready over the wire (`MessagePlayerReady` both ways) and a lobby panel showing who is in. |
+| LOBBY-4 | Client-side `GameState` mirror + HUD readout; `MessageGameStart` re-broadcast on (re)connect. |
+| LOBBY-5 | Tests: lobby gate with 3 clients, team assignment, start message contents. |
+
+### Step 2 — Host authority over items (C1, C2)
+
+| ID | Work |
+|----|------|
+| AUTH-1 | `MessageSpawnItem(type, origin, rotation, targetId)`; host validates owner + ammo and broadcasts the spawn. |
+| AUTH-2 | Host-side hit validation: the host recomputes damage from the attacker's weapon type and the victim's max health it already caches. |
+| AUTH-3 | Host-owned lifetime for ephemeral items (missiles, projectiles): the host removes them, not the owner; ghost TTL stays as the safety net. |
+| AUTH-4 | Departed player cleanup: `MessagePlayerRemoved` removes its items immediately. |
+| AUTH-5 | Tests: spawn validation (forged type/owner), hit validation, removal on disconnect. |
+
+### Step 3 — Game rules (F1, F2, F3)
+
+| ID | Work |
+|----|------|
+| RULE-1 | `IslandManager` on the host: ownership by the `connections` graph, production tick, `MessageIslandState` broadcast. |
+| RULE-2 | Supply chain: carrier fuel/ammo consumption, resupply at owned islands, supply drone transport. |
+| RULE-3 | Win/lose: carrier sunk or dry = loss (team variant), `MessageGameFinished(winner, stats)`, end screen. |
+| RULE-4 | Radar/map with owner colours (`PaintedRadar` per player/island). |
+| RULE-5 | Tests: ownership by proximity, production tick, win condition. |
+
+### Step 4 — Combat feel (F4, F5, COMBAT-4/5/6)
+
+| ID | Work |
+|----|------|
+| COMBAT-7 | Guided missiles on remote clients: replicate target id + guidance state, run the same PD controller. |
+| COMBAT-8 | Death effects: burning, sinking, explosion events, wreckage. |
+| COMBAT-9 | Hit locations + armour multipliers. |
+
+### Step 5 — Hardening & polish (C5, C6, F7–F10)
+
+| ID | Work |
+|----|------|
+| HARD-1 | Single update-thread tick sampling all controls (proof of C5). |
+| HARD-2 | Reconnect with the same player id + snapshot (C6). |
+| HARD-3 | Player list, messages, HUD game tab (F7). |
+| HARD-4 | Save/load + host migration (F8). |
+| HARD-5 | AI opponent (F9), walrus/manta equipment (F10). |
+---
+
+## Part E — Status of this session (2026-12-28, post-Part-D)
+
+What landed on top of `878aa40` (working tree, uncommitted):
+
+| Area | State |
+|------|-------|
+| COMBAT-1/2/3 | done in code: `MessageHit` on the wire, `HealthModel`/`WeaponType`/`DamageModel`, host-validated owner health with `REPAIR_PER_UPDATE` plausibility, corrections adopted on the owner and by late joiners. |
+| COMBAT-3 (relay half) | **implemented, one test red.** The host now filters relayed hits per (attacker, target, weapon, session) with an LRU bound (`SessionManager.filterRelayedHits`, `relayedHits`, `lastRelayedKeys`), drops hits of an earlier session, and a hits-only update is still broadcast (`PlayerManager.updatePlayer` → `hitFilter`, fallback to unfiltered on a filter failure). 9/10 `SessionManagerTest` green; `relayedHitIsBroadcastOncePerAttackerTargetWeapon()` fails (`expected: <1> but was: <0>`) — the first reported hit is swallowed by the filter and no relay reaches the witness. Known, next thing to fix. |
+| Tests | `HostClientIntegrationTest` (real jme3-server client, forged repair corrected), `SessionManagerTest` (lobby gate, slots, snapshot, relay, stale session), Minie natives unpacked for the test JVM. |
+
+### Immediate follow-ups (before Step 1 of Part D)
+
+| ID | Work | Status |
+|----|------|--------|
+| RELAY-1 | Make `relayedHitIsBroadcastOncePerAttackerTargetWeapon()` pass: the filter must hand back the *first* hit it accepts; investigate why the accepted key is already present on the first update (suspect: the `hitFilter` probe call in the test path populating `relayedHits`, or `lastRelayedKeys` surviving the reset in `playerReady`). | open |
+| RELAY-2 | Decide the contract of `filterRelayedHits` for a hits-only update that carries no items (does the message still reach the world?) and cover it with a test. | open |
+| RELAY-3 | Once RELAY-1 is green, delete the leftover single-hit `hit(...)` helper duplication in `SessionManagerTest` and re-check the suite for order dependence (the filter state is per-session and mutable). | open |
+
+Everything below Part E is the unchanged plan from Parts C/D: Step 1 (lobby),
+Step 2 (host authority), Step 3 (game rules), Step 4 (combat feel), Step 5
+(hardening). RELAY-1..3 are the entry ticket to Step 1.

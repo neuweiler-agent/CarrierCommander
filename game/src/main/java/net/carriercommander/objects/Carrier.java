@@ -47,6 +47,7 @@ import com.jme3.water.WaterFilter;
 import net.carriercommander.StateWater;
 import net.carriercommander.control.PlayerControl;
 import net.carriercommander.control.ShipControl;
+import net.carriercommander.network.model.player.ItemType;
 import net.carriercommander.objects.resources.ResourceManager;
 import net.carriercommander.ui.AbstractState;
 import org.slf4j.Logger;
@@ -96,7 +97,7 @@ public class Carrier extends PlayerItem {
 	}
 
 	private ShipControl createShipControl(CollisionShape collisionShape, WaterFilter water) {
-		ShipControl shipControl = super.createShipControl(collisionShape, water, LENGTH, WIDTH, HEIGHT, MASS, 3.7f);
+		ShipControl shipControl = super.createShipControl(collisionShape, water, LENGTH, WIDTH, HEIGHT, MASS, 3.7f, ItemType.carrier);
 		shipControl.setFriction(0.9f);
 		shipControl.setDamping(0.2f, 0.5f);
 		return shipControl;

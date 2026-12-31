@@ -34,15 +34,18 @@ package net.carriercommander.network.client;
 import com.jme3.app.SimpleApplication;
 import com.jme3.bullet.BulletAppState;
 import com.jme3.bullet.collision.shapes.CollisionShape;
-import com.jme3.bullet.objects.PhysicsRigidBody;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Spatial;
 import net.carriercommander.Player;
 import net.carriercommander.control.BaseControl;
+import net.carriercommander.control.ReplicatedControl;
 import net.carriercommander.network.NetworkConstants;
+import net.carriercommander.network.combat.ItemHealth;
+import net.carriercommander.network.messages.MessageHit;
 import net.carriercommander.network.model.config.Island;
 import net.carriercommander.network.model.player.GameItemData;
 import net.carriercommander.network.model.player.ItemType;
+import net.carriercommander.network.model.player.PlayerData;
 import net.carriercommander.network.model.player.PlayerState;
 import net.carriercommander.objects.Carrier;
 import net.carriercommander.objects.GameItem;
@@ -59,6 +62,7 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -77,7 +81,25 @@ public class SceneManager {
         private final Map<Integer, Player> players = new ConcurrentHashMap<>();
         private final Map<String, RemoteItem> remoteItems = new ConcurrentHashMap<>();
         private final SimpleApplication app;
+        /** the player data of the local player, so its items report their hits */
+        private PlayerData playerData;
         private int myPlayerId = -1;
+        /**
+         * Item data received since the last tick, keyed by item id. The scene
+         * applies it per update and the local player's model adopts the health
+         * in it (COMBAT-3), so a correction the host made to our own report
+         * reaches the model even though the item itself is ours and is never
+         * replicated.
+         */
+        private final Map<String, GameItemData> receivedItems = new ConcurrentHashMap<>();
+        /**
+         * Hits already applied, keyed by (attacker, victim, weapon, session):
+         * a hit on somebody else's item is relayed to every client, so the
+         * same message must not be applied twice.
+         */
+        private final Set<String> seenHits = ConcurrentHashMap.newKeySet();
+        /** application time of the last hit we saw, for pruning {@link #seenHits} */
+        private float lastSeenHitTime;
         private volatile boolean gameStarted = false;
         private volatile boolean sceneLoaded = false;
         private Vector3f startPosition = Vector3f.ZERO.clone();
@@ -91,6 +113,15 @@ public class SceneManager {
 
         public void setMyPlayerId(int myPlayerId) {
                 this.myPlayerId = myPlayerId;
+        }
+
+        /**
+         * The player data of the local player. Its items report the hits they
+         * land through it (COMBAT-1), so the scene needs it to build their
+         * controls.
+         */
+        public void setPlayerData(PlayerData playerData) {
+                this.playerData = playerData;
         }
 
         /**
@@ -146,6 +177,7 @@ public class SceneManager {
                 if (myPlayerId == id) {
                         return;
                 }
+                seenHits.removeIf(key -> key.startsWith(id + "|"));
                 Player player = players.remove(id);
                 if (player != null) {
                         String prefix = id + "_";
@@ -158,7 +190,18 @@ public class SceneManager {
         }
 
         public void updatePlayer(int playerId, Collection<GameItemData> data) {
-                if (myPlayerId == playerId || data == null || data.isEmpty()) {
+                if (data == null || data.isEmpty()) {
+                        return;
+                }
+                // our own items are replicated back to us with the health the
+                // host accepted, so they have to reach the model even though no
+                // remote item is created for them (COMBAT-3)
+                if (playerId == myPlayerId) {
+                        for (GameItemData gameItemData : data) {
+                                if (gameItemData.getId() != null) {
+                                        receivedItems.put(gameItemData.getId(), gameItemData);
+                                }
+                        }
                         return;
                 }
                 Player player = players.get(playerId);
@@ -175,6 +218,80 @@ public class SceneManager {
                         snapshot.forEach(gameItemData -> updateItem(finalPlayer, gameItemData));
                         return null;
                 });
+        }
+
+        /**
+         * Apply a hit a weapon landed on an item (COMBAT-1).
+         *
+         * <p>The attacker computed the damage locally and replicated the number,
+         * so every client only has to take it off the victim's health. When the
+         * victim belongs to us the damage is also part of the health we
+         * replicate, so the owner, the host and everybody else end up on the
+         * same number; a victim we only mirror is corrected by the host
+         * instead (COMBAT-3).</p>
+         *
+         * <p>Both the victim and the weapon are looked up in our own scene: an
+         * item carries the same id on every client, so the attacker's item and
+         * the victim's item resolve here without any extra bookkeeping.</p>
+         */
+        public void applyHit(MessageHit hit) {
+                if (hit == null || hit.getTargetItemId() == null || hit.getTargetItemId().isEmpty()) {
+                        return;
+                }
+                boolean mine = hit.getTargetPlayerId() == myPlayerId;
+                lastSeenHitTime = time;
+                if (!mine && !seenHits.add(relayKey(hit))) {
+                        // somebody else's item: the same hit is broadcast to every
+                        // client, so it is applied once per victim
+                        logger.trace("hit {} on {} already applied", hit.getAttackerId(),
+                                        hit.getTargetItemId());
+                        return;
+                }
+                RemoteItem victim = findRemoteItem(hit.getTargetPlayerId(), hit.getTargetItemId());
+                if (victim == null) {
+                        logger.debug("hit on unknown item {} - owner will replicate the health",
+                                        hit.getTargetPlayerId() + "_" + hit.getTargetItemId());
+                        // the item may be one of ours, which we never mirror as a
+                        // remote item: the damage still belongs in the health we
+                        // replicate, so the owner and the host agree on the number
+                        if (mine && playerData != null) {
+                                playerData.mirrorHitDamage(hit.getTargetItemId(), hit.getDamage());
+                        }
+                        return;
+                }
+                app.enqueue(() -> {
+                        BaseControl control = victim.getItem().getBaseControl();
+                        if (control != null) {
+                                // the weapon may live in another player's scene; only the
+                                // victim's own health and cooldown decide, so the control
+                                // which was hit is both the source and the target
+                                control.applyReplicatedHit(control, hit.getAttackerId(),
+                                                hit.getWeaponItemId(), hit.getDamage(), time);
+                        }
+                        if (mine && playerData != null) {
+                                playerData.mirrorHitDamage(hit.getTargetItemId(), hit.getDamage());
+                        }
+                        return null;
+                });
+        }
+
+        /**
+         * Identity of a hit for the anti-replay set: the same weapon hitting the
+         * same victim twice is a new hit, the same message arriving twice is not.
+         */
+        private static String relayKey(MessageHit hit) {
+                return hit.getAttackerId() + "|" + hit.getTargetPlayerId() + "|" + hit.getTargetItemId()
+                                + "|" + hit.getWeaponItemId() + "|" + hit.getSessionId();
+        }
+
+        /**
+         * The replicated item of a player. Remote items live under
+         * {@code playerId_itemId}, the local player's items under their plain
+         * name.
+         */
+        private RemoteItem findRemoteItem(int playerId, String itemName) {
+                RemoteItem remoteItem = remoteItems.get(playerId + "_" + itemName);
+                return remoteItem != null ? remoteItem : remoteItems.get(itemName);
         }
 
         /**
@@ -215,6 +332,12 @@ public class SceneManager {
          */
         public void update(float tpf) {
                 time += tpf;
+                adoptReceivedHealth();
+                // a hit which arrived while its victim was not in our scene yet is
+                // only worth keeping for a while
+                if (!seenHits.isEmpty() && time - lastSeenHitTime > NetworkConstants.HIT_MEMORY) {
+                        seenHits.clear();
+                }
                 if (remoteItems.isEmpty()) {
                         return;
                 }
@@ -239,8 +362,27 @@ public class SceneManager {
                 }
         }
 
+        /**
+         * Hand the item data received since the last tick to the local player's
+         * model, so a health value the host corrected for one of our items
+         * (COMBAT-3) is adopted and replicated from then on.
+         */
+        private void adoptReceivedHealth() {
+                if (receivedItems.isEmpty() || playerData == null) {
+                        return;
+                }
+                playerData.syncHealth(List.copyOf(receivedItems.values()));
+                receivedItems.clear();
+        }
+
         private void updateItem(Player player, GameItemData gameItemData) {
                 String itemName = player.getId() + "_" + gameItemData.getId();
+                // the item data may carry a health correction for the local
+                // player (COMBAT-3): remember it so the tick can hand it to the
+                // model, which is the only place that can adopt it
+                if (player.getId() == myPlayerId && playerData != null && gameItemData.getId() != null) {
+                        receivedItems.put(gameItemData.getId(), gameItemData);
+                }
                 RemoteItem remoteItem = remoteItems.get(itemName);
 
                 if (gameItemData.isDestroy()) {
@@ -252,7 +394,7 @@ public class SceneManager {
                 }
 
                 if (remoteItem == null) {
-                        GameItem gameItem = createItem(itemName, gameItemData.getType());
+                        GameItem gameItem = createItem(itemName, gameItemData.getType(), gameItemData.getPlayerId() == myPlayerId);
                         if (gameItem == null) {
                                 return;
                         }
@@ -261,11 +403,14 @@ public class SceneManager {
                         remoteItems.put(itemName, remoteItem);
                 }
 
-                PhysicsRigidBody control = remoteItem.getItem().getControl();
+                BaseControl control = remoteItem.getItem().getBaseControl();
                 if (control != null) {
                         control.setPhysicsLocation(gameItemData.getLocation());
                         control.setPhysicsRotation(gameItemData.getRotation());
                         control.setLinearVelocity(gameItemData.getVelocity());
+                        // the owner is authoritative for its items' health, so a
+                        // repair or a late join does not undo our own hit
+                        control.getItemHealth().setHealth(gameItemData.getHealth(), gameItemData.getMaxHealth());
                         remoteItem.update(time, gameItemData.getLocation(), gameItemData.getVelocity());
                 }
         }
@@ -279,32 +424,32 @@ public class SceneManager {
                 gameItem.destroy();
         }
 
-        private GameItem createItem(String itemName, ItemType type) {
+        private GameItem createItem(String itemName, ItemType type, boolean local) {
                 switch (type) {
                         case carrier:
                                 return createGameItem(itemName,
                                                 Carrier.loadModel(app.getAssetManager()),
-                                                createControl(Carrier.createCollisionShape(), Carrier.MASS));
+                                                createControl(Carrier.createCollisionShape(), Carrier.MASS, ItemType.carrier, local));
                         case manta:
                                 return createGameItem(itemName,
                                                 Manta.loadModel(app.getAssetManager()),
-                                                createControl(Manta.createCollisionShape(), Manta.MASS));
+                                                createControl(Manta.createCollisionShape(), Manta.MASS, ItemType.manta, local));
                         case walrus:
                                 return createGameItem(itemName,
                                                 Walrus.loadModel(app.getAssetManager()),
-                                                createControl(Walrus.createCollisionShape(), Walrus.MASS));
+                                                createControl(Walrus.createCollisionShape(), Walrus.MASS, ItemType.walrus, local));
                         case missile:
                                 return createGameItem(itemName,
                                                 Missile.loadModel(app.getAssetManager()),
-                                                createControl(Missile.createCollisionShape(), Missile.MASS));
+                                                createControl(Missile.createCollisionShape(), Missile.MASS, ItemType.missile, local));
                         case projectile:
                                 return createGameItem(itemName,
                                                 Projectile.loadModel(app.getAssetManager()),
-                                                createControl(Projectile.createCollisionShape(), Projectile.MASS));
+                                                createControl(Projectile.createCollisionShape(), Projectile.MASS, ItemType.projectile, local));
                         case supplyDrone:
                                 return createGameItem(itemName,
                                                 SupplyDrone.loadModel(app.getAssetManager()),
-                                                createControl(SupplyDrone.createCollisionShape(), SupplyDrone.MASS));
+                                                createControl(SupplyDrone.createCollisionShape(), SupplyDrone.MASS, ItemType.supplyDrone, local));
                 }
                 logger.error("cannot create remote game item {}", type);
                 return null;
@@ -317,8 +462,18 @@ public class SceneManager {
                 return item;
         }
 
-        private BaseControl createControl(CollisionShape collisionShape, float mass) {
-                BaseControl control = new BaseControl(collisionShape, mass);
+        /**
+         * Control of a replicated item: kinematic, because its owner drives it
+         * and the local scene only mirrors the result. The item type feeds the
+         * health model, so remote items carry the same health as the originals.
+         *
+         * <p>Items of the local player are {@link ReplicatedControl}s: only they
+         * land hits, so only they get to report one (COMBAT-1).</p>
+         */
+        private BaseControl createControl(CollisionShape collisionShape, float mass, ItemType type, boolean local) {
+                BaseControl control = local
+                                ? new ReplicatedControl(collisionShape, mass, type, playerData)
+                                : new BaseControl(collisionShape, mass, type);
                 control.setKinematicSpatial(true);
                 control.setGravity(Vector3f.ZERO);
                 return control;

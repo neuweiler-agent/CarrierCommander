@@ -36,6 +36,7 @@ import com.jme3.bullet.collision.shapes.CollisionShape;
 import com.jme3.math.FastMath;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
+import net.carriercommander.network.model.player.ItemType;
 
 /**
  * Controller for airplanes
@@ -43,26 +44,26 @@ import com.jme3.math.Vector3f;
  * @author Michael Neuweiler
  */
 public class PlaneControl extends PlayerControl {
-	private static final Vector3f gravity = Vector3f.ZERO;
+        private static final Vector3f gravity = Vector3f.ZERO;
 
-	private final Vector3f velocity = new Vector3f();
-	private final Quaternion rotation = new Quaternion();
+        private final Vector3f velocity = new Vector3f();
+        private final Quaternion rotation = new Quaternion();
 
-	public PlaneControl(CollisionShape shape, float mass) {
-		super(shape, mass);
-	}
+        public PlaneControl(CollisionShape shape, float mass, ItemType itemType) {
+                super(shape, mass, itemType);
+        }
 
-	@Override
-	public void prePhysicsTick(PhysicsSpace arg0, float tpf) {
-		setGravity(gravity);
+        @Override
+        public void prePhysicsTick(PhysicsSpace arg0, float tpf) {
+                setGravity(gravity);
 
-		heading += rudder * tpf;
+                heading += rudder * tpf;
 
-		velocity.setX(FastMath.sin(heading) * throttle * 100);
-		velocity.setZ(FastMath.cos(heading) * throttle * 100);
-		velocity.setY(attitude * throttle * -100);
-		setLinearVelocity(velocity);
+                velocity.setX(FastMath.sin(heading) * throttle * 100);
+                velocity.setZ(FastMath.cos(heading) * throttle * 100);
+                velocity.setY(attitude * throttle * -100);
+                setLinearVelocity(velocity);
 
-		setPhysicsRotation(rotation.fromAngles(attitude, heading, -rudder));
-	}
+                setPhysicsRotation(rotation.fromAngles(attitude, heading, -rudder));
+        }
 }

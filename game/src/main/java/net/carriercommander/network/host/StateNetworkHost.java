@@ -85,8 +85,12 @@ public class StateNetworkHost extends WindowState implements ConnectionListener 
                         server = Network.createServer(Constants.GAME_NAME, Constants.GAME_VERSION, port, port);
                         server.addConnectionListener(this);
 
-                        sessionManager = new SessionManager(server, gameConfig, gameType, minimumPlayers);
                         playerManager = new PlayerManager(server);
+                        // one factory wires the pair: the session filters the
+                        // relayed hits and the health bookkeeping of a departed
+                        // player, the relay caches into the session
+                        sessionManager = SessionManager.withPlayerManager(
+                                        server, gameConfig, gameType, minimumPlayers, playerManager);
                         // keep the session cache fresh so late joiners get full snapshots
                         playerManager.setUpdateCacheListener(sessionManager::playerUpdate);
                         messageListener = new PlayerMessageListener(playerManager, sessionManager);

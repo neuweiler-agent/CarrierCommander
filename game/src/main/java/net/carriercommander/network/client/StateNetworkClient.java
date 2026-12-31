@@ -43,6 +43,7 @@ import net.carriercommander.Player;
 import net.carriercommander.StatePlayer;
 import net.carriercommander.network.NetworkConstants;
 import net.carriercommander.network.SessionState;
+import net.carriercommander.network.messages.MessageHit;
 import net.carriercommander.network.messages.MessagePlayerUpdate;
 import net.carriercommander.network.model.player.GameItemData;
 import net.carriercommander.network.model.player.PlayerData;
@@ -87,6 +88,9 @@ public class StateNetworkClient extends AbstractState implements ClientListener.
         @Override
         protected void initialize(Application app) {
                 sceneManager = new SceneManager((SimpleApplication) getApplication());
+                // the local player replicates its items through this data, so the
+                // scene needs it to build the controls which report the hits
+                sceneManager.setPlayerData(playerData);
         }
 
         @Override
@@ -160,8 +164,10 @@ public class StateNetworkClient extends AbstractState implements ClientListener.
 
                 if (networkClient != null && networkClient.isConnected()) {
                         List<GameItemData> updatedItems = playerData.collectUpdates();
-                        if (!updatedItems.isEmpty()) {
+                        List<MessageHit> hits = playerData.collectHits();
+                        if (!updatedItems.isEmpty() || !hits.isEmpty()) {
                                 messagePlayerUpdate.setItemData(updatedItems);
+                                messagePlayerUpdate.setHits(hits);
                                 networkClient.send(messagePlayerUpdate);
                         }
                 }
@@ -171,7 +177,7 @@ public class StateNetworkClient extends AbstractState implements ClientListener.
         public void onGameStart() {
                 sessionState = SessionState.IN_GAME;
                 if (messagePlayerUpdate == null) {
-                        messagePlayerUpdate = new MessagePlayerUpdate(playerData.getId());
+                        messagePlayerUpdate = new MessagePlayerUpdate(playerData.getId(), List.of());
                 }
                 logger.info("in game - {} items replicated at {} Hz", playerData.getAllItems().size(), NetworkConstants.UPDATE_RATE);
         }
@@ -210,7 +216,7 @@ public class StateNetworkClient extends AbstractState implements ClientListener.
                         sessionState = SessionState.CONNECTED;
                         sceneManager.setMyPlayerId(c.getId());
                         playerData.setId(c.getId());
-                        messagePlayerUpdate = new MessagePlayerUpdate(c.getId());
+                        messagePlayerUpdate = new MessagePlayerUpdate(c.getId(), List.of());
                 }
 
                 @Override

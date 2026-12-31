@@ -40,6 +40,7 @@ import com.jme3.scene.Spatial;
 import com.jme3.water.WaterFilter;
 import net.carriercommander.StateWater;
 import net.carriercommander.control.ShipControl;
+import net.carriercommander.network.model.player.ItemType;
 import net.carriercommander.objects.resources.ResourceManager;
 import net.carriercommander.ui.AbstractState;
 import org.slf4j.Logger;
@@ -78,7 +79,7 @@ public class SupplyDrone extends GameItem {
 	}
 
 	private ShipControl createShipControl(CollisionShape collisionShape, WaterFilter water) {
-		ShipControl shipControl = new ShipControl(collisionShape, MASS, water);
+		ShipControl shipControl = new ShipControl(collisionShape, MASS, water, ItemType.supplyDrone);
 
 		shipControl.setRudderPositionZ(LENGTH / 2);
 		shipControl.setVerticalOffset(-2);

@@ -48,6 +48,7 @@ import com.jme3.water.WaterFilter;
 import net.carriercommander.StateWater;
 import net.carriercommander.control.AmphibiousControl;
 import net.carriercommander.control.ShipControl;
+import net.carriercommander.network.model.player.ItemType;
 import net.carriercommander.ui.AbstractState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -94,7 +95,7 @@ public class Walrus extends PlayerItem {
 	}
 
 	private ShipControl createShipControl(CollisionShape collisionShape, WaterFilter water) {
-		ShipControl shipControl = super.createShipControl(collisionShape, water, LENGTH, WIDTH, HEIGHT, MASS, -2);
+		ShipControl shipControl = super.createShipControl(collisionShape, water, LENGTH, WIDTH, HEIGHT, MASS, -2, ItemType.walrus);
 		shipControl.setDamping(0.2f, 0.7f);
 		shipControl.setEnabled(false); // we must enable vehicle first so the wheels get properly attached
 		return shipControl;
@@ -183,10 +184,11 @@ public class Walrus extends PlayerItem {
 	@Override
 	public PhysicsRigidBody getControl() {
 		ShipControl shipControl = getControl(ShipControl.class);
-		if (shipControl != null && shipControl.isEnabled())
+		if (shipControl != null && shipControl.isEnabled()) {
 			return shipControl;
-        return getControl(VehicleControl.class);
-    }
+		}
+		return getControl(VehicleControl.class);
+	}
 
 	@Override
 	public Type getType() {
