@@ -67,162 +67,162 @@ import java.util.List;
  */
 public class StateNetworkClient extends AbstractState implements ClientListener.SessionListener {
 
-        private static final Logger logger = LoggerFactory.getLogger(StateNetworkClient.class);
+	private static final Logger logger = LoggerFactory.getLogger(StateNetworkClient.class);
 
-        private final PlayerData playerData = new PlayerData();
-        private MessagePlayerUpdate messagePlayerUpdate;
-        private Client networkClient;
-        private SceneManager sceneManager;
+	private final PlayerData playerData = new PlayerData();
+	private MessagePlayerUpdate messagePlayerUpdate;
+	private Client networkClient;
+	private SceneManager sceneManager;
 
-        private volatile SessionState sessionState = SessionState.CONNECTED;
-        private float updateTimer = 0;
+	private volatile SessionState sessionState = SessionState.CONNECTED;
+	private float updateTimer = 0;
 
-        private final String host;
-        private final int port;
+	private final String host;
+	private final int port;
 
-        public StateNetworkClient(String host, int port) {
-                this.host = host;
-                this.port = port;
-        }
+	public StateNetworkClient(String host, int port) {
+		this.host = host;
+		this.port = port;
+	}
 
-        @Override
-        protected void initialize(Application app) {
-                sceneManager = new SceneManager((SimpleApplication) getApplication());
-                // the local player replicates its items through this data, so the
-                // scene needs it to build the controls which report the hits
-                sceneManager.setPlayerData(playerData);
-        }
+	@Override
+	protected void initialize(Application app) {
+		sceneManager = new SceneManager((SimpleApplication) getApplication());
+		// the local player replicates its items through this data, so the
+		// scene needs it to build the controls which report the hits
+		sceneManager.setPlayerData(playerData);
+	}
 
-        @Override
-        protected void cleanup(Application app) {
-                closeClient();
-        }
+	@Override
+	protected void cleanup(Application app) {
+		closeClient();
+	}
 
-        @Override
-        protected void onEnable() {
-                getApplication().setPauseOnLostFocus(false);
-                connect();
-        }
+	@Override
+	protected void onEnable() {
+		getApplication().setPauseOnLostFocus(false);
+		connect();
+	}
 
-        private void connect() {
-                try {
-                        logger.info("connecting to {}, port {}", host, port);
-                        networkClient = Network.connectToServer(Constants.GAME_NAME, Constants.GAME_VERSION, host, port, port);
-                        networkClient.addMessageListener(new ClientListener(sceneManager, playerData, this));
-                        networkClient.addClientStateListener(new ClientStateListenerImpl());
-                        networkClient.start();
-                        logger.info("connected !");
-                } catch (IOException e) {
-                        logger.error("unable to connect to {}:{}", host, port);
-                        OptionPanelState optionPanel = getState(OptionPanelState.class);
-                        if (optionPanel != null) {
-                                optionPanel.show("Connection Error", "Unable to connect to " + host + ":" + port +
-                                                "\nReason: " + e.getMessage(),
-                                                new CallMethodAction("Ok", this, "reopenNetworkMenu"));
-                        } else {
-                                reopenNetworkMenu();
-                        }
-                }
-        }
+	private void connect() {
+		try {
+			logger.info("connecting to {}, port {}", host, port);
+			networkClient = Network.connectToServer(Constants.GAME_NAME, Constants.GAME_VERSION, host, port, port);
+			networkClient.addMessageListener(new ClientListener(sceneManager, playerData, this));
+			networkClient.addClientStateListener(new ClientStateListenerImpl());
+			networkClient.start();
+			logger.info("connected !");
+		} catch (IOException e) {
+			logger.error("unable to connect to {}:{}", host, port);
+			OptionPanelState optionPanel = getState(OptionPanelState.class);
+			if (optionPanel != null) {
+				optionPanel.show("Connection Error", "Unable to connect to " + host + ":" + port +
+								"\nReason: " + e.getMessage(),
+						new CallMethodAction("Ok", this, "reopenNetworkMenu"));
+			} else {
+				reopenNetworkMenu();
+			}
+		}
+	}
 
-        @Override
-        protected void onDisable() {
-                closeClient();
-        }
+	@Override
+	protected void onDisable() {
+		closeClient();
+	}
 
-        private void closeClient() {
-                if (networkClient != null) {
-                        networkClient.close();
-                        networkClient = null;
-                }
-        }
+	private void closeClient() {
+		if (networkClient != null) {
+			networkClient.close();
+			networkClient = null;
+		}
+	}
 
-        @Override
-        public void update(float tpf) {
-                sceneManager.update(tpf);
+	@Override
+	public void update(float tpf) {
+		sceneManager.update(tpf);
 
-                if (sessionState != SessionState.IN_GAME) {
-                        return;
-                }
-                StatePlayer statePlayer = getState(StatePlayer.class);
-                if (statePlayer == null) {
-                        return;
-                }
+		if (sessionState != SessionState.IN_GAME) {
+			return;
+		}
+		StatePlayer statePlayer = getState(StatePlayer.class);
+		if (statePlayer == null) {
+			return;
+		}
 
-                updateTimer += tpf;
-                if (updateTimer < NetworkConstants.UPDATE_INTERVAL) {
-                        return;
-                }
-                updateTimer = 0;
+		updateTimer += tpf;
+		if (updateTimer < NetworkConstants.UPDATE_INTERVAL) {
+			return;
+		}
+		updateTimer = 0;
 
-                Player player = statePlayer.getPlayer();
-                if (player.getItemRemovedListener() == null) {
-                        // hook destruction so the next tick ships the destroy flag
-                        player.setItemRemovedListener(playerData::remove);
-                }
-                player.getItems().forEach(playerData::update);
+		Player player = statePlayer.getPlayer();
+		if (player.getItemRemovedListener() == null) {
+			// hook destruction so the next tick ships the destroy flag
+			player.setItemRemovedListener(playerData::remove);
+		}
+		player.getItems().forEach(playerData::update);
 
-                if (networkClient != null && networkClient.isConnected()) {
-                        List<GameItemData> updatedItems = playerData.collectUpdates();
-                        List<MessageHit> hits = playerData.collectHits();
-                        if (!updatedItems.isEmpty() || !hits.isEmpty()) {
-                                messagePlayerUpdate.setItemData(updatedItems);
-                                messagePlayerUpdate.setHits(hits);
-                                networkClient.send(messagePlayerUpdate);
-                        }
-                }
-        }
+		if (networkClient != null && networkClient.isConnected()) {
+			List<GameItemData> updatedItems = playerData.collectUpdates();
+			List<MessageHit> hits = playerData.collectHits();
+			if (!updatedItems.isEmpty() || !hits.isEmpty()) {
+				messagePlayerUpdate.setItemData(updatedItems);
+				messagePlayerUpdate.setHits(hits);
+				networkClient.send(messagePlayerUpdate);
+			}
+		}
+	}
 
-        @Override
-        public void onGameStart() {
-                sessionState = SessionState.IN_GAME;
-                if (messagePlayerUpdate == null) {
-                        messagePlayerUpdate = new MessagePlayerUpdate(playerData.getId(), List.of());
-                }
-                logger.info("in game - {} items replicated at {} Hz", playerData.getAllItems().size(), NetworkConstants.UPDATE_RATE);
-        }
+	@Override
+	public void onGameStart() {
+		sessionState = SessionState.IN_GAME;
+		if (messagePlayerUpdate == null) {
+			messagePlayerUpdate = new MessagePlayerUpdate(playerData.getId(), List.of());
+		}
+		logger.info("in game - {} items replicated at {} Hz", playerData.getAllItems().size(), NetworkConstants.UPDATE_RATE);
+	}
 
-        @Override
-        public void onDisconnect() {
-                sessionState = SessionState.CONNECTED;
-                messagePlayerUpdate = null;
-                // the disconnect callback may run on the network thread
-                getApplication().enqueue(() -> {
-                        reopenNetworkMenu();
-                        return null;
-                });
-        }
+	@Override
+	public void onDisconnect() {
+		sessionState = SessionState.CONNECTED;
+		messagePlayerUpdate = null;
+		// the disconnect callback may run on the network thread
+		getApplication().enqueue(() -> {
+			reopenNetworkMenu();
+			return null;
+		});
+	}
 
-        private void reopenNetworkMenu() {
-                StateNetworkMenu menu = getStateManager().getState(StateNetworkMenu.class);
-                if (menu != null) {
-                        menu.setEnabled(true);
-                }
-        }
+	private void reopenNetworkMenu() {
+		StateNetworkMenu menu = getStateManager().getState(StateNetworkMenu.class);
+		if (menu != null) {
+			menu.setEnabled(true);
+		}
+	}
 
-        public SessionState getSessionState() {
-                return sessionState;
-        }
+	public SessionState getSessionState() {
+		return sessionState;
+	}
 
-        /**
-         * Client transport callbacks. Kept separate from {@link ClientListener}
-         * so connection events and message handling stay readable.
-         */
-        private class ClientStateListenerImpl implements com.jme3.network.ClientStateListener {
+	/**
+	 * Client transport callbacks. Kept separate from {@link ClientListener}
+	 * so connection events and message handling stay readable.
+	 */
+	private class ClientStateListenerImpl implements com.jme3.network.ClientStateListener {
 
-                @Override
-                public void clientConnected(Client c) {
-                        logger.info("transport connected, connection id {}", c.getId());
-                        sessionState = SessionState.CONNECTED;
-                        sceneManager.setMyPlayerId(c.getId());
-                        playerData.setId(c.getId());
-                        messagePlayerUpdate = new MessagePlayerUpdate(c.getId(), List.of());
-                }
+		@Override
+		public void clientConnected(Client c) {
+			logger.info("transport connected, connection id {}", c.getId());
+			sessionState = SessionState.CONNECTED;
+			sceneManager.setMyPlayerId(c.getId());
+			playerData.setId(c.getId());
+			messagePlayerUpdate = new MessagePlayerUpdate(c.getId(), List.of());
+		}
 
-                @Override
-                public void clientDisconnected(Client c, DisconnectInfo info) {
-                        logger.warn("client disconnected: {}", info != null ? info.reason : "unknown");
-                        onDisconnect();
-                }
-        }
+		@Override
+		public void clientDisconnected(Client c, DisconnectInfo info) {
+			logger.warn("client disconnected: {}", info != null ? info.reason : "unknown");
+			onDisconnect();
+		}
+	}
 }

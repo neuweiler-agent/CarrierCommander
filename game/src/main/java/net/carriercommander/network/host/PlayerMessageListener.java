@@ -48,53 +48,53 @@ import org.slf4j.LoggerFactory;
  */
 public class PlayerMessageListener implements MessageListener<HostedConnection> {
 
-        private static final Logger logger = LoggerFactory.getLogger(PlayerMessageListener.class);
+	private static final Logger logger = LoggerFactory.getLogger(PlayerMessageListener.class);
 
-        private final PlayerManager playerManager;
-        private final SessionManager sessionManager;
+	private final PlayerManager playerManager;
+	private final SessionManager sessionManager;
 
-        public PlayerMessageListener(PlayerManager playerManager, SessionManager sessionManager) {
-                this.playerManager = playerManager;
-                this.sessionManager = sessionManager;
-        }
+	public PlayerMessageListener(PlayerManager playerManager, SessionManager sessionManager) {
+		this.playerManager = playerManager;
+		this.sessionManager = sessionManager;
+	}
 
-        @Override
-        public void messageReceived(HostedConnection hostedConnection, Message message) {
-                int connectionId = hostedConnection.getId();
-                if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
-                        // the connection id decides who is talking, not the payload
-                        if (messagePlayerUpdate.getPlayerId() != connectionId) {
-                                logger.error("player {} reported the state of player {} - using the connection id",
-                                                connectionId, messagePlayerUpdate.getPlayerId());
-                        }
-                        if (logger.isTraceEnabled()) {
-                                logger.trace("playerData received from {}: {}", messagePlayerUpdate.getPlayerId(), messagePlayerUpdate.getItemData());
-                        }
-                        // the session filters the hits of the message before they
-                        // go out, so a stale or repeated hit is not relayed twice
-                        playerManager.updatePlayer(connectionId, messagePlayerUpdate,
-                                        sessionManager::filterRelayedHits);
-                        return;
-                }
-                if (message instanceof MessagePlayerState messagePlayerState) {
-                        // a client reports its own full state (join/reconnect);
-                        // trust the connection id, not the payload: a client must
-                        // never be able to write the state of somebody else
-                        for (PlayerState playerState : messagePlayerState.getPlayerStates()) {
-                                if (playerState.getPlayerId() != connectionId) {
-                                        logger.error("player {} reported the state of player {} - using the connection id",
-                                                        connectionId, playerState.getPlayerId());
-                                }
-                                sessionManager.playerUpdate(connectionId, playerState);
-                        }
-                        return;
-                }
-                if (message instanceof MessagePlayerReady messagePlayerReady) {
-                        if (messagePlayerReady.getPlayerId() != connectionId) {
-                                logger.error("player {} sent ready for player {}", connectionId, messagePlayerReady.getPlayerId());
-                                return;
-                        }
-                        sessionManager.playerReady(connectionId);
-                }
-        }
+	@Override
+	public void messageReceived(HostedConnection hostedConnection, Message message) {
+		int connectionId = hostedConnection.getId();
+		if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
+			// the connection id decides who is talking, not the payload
+			if (messagePlayerUpdate.getPlayerId() != connectionId) {
+				logger.error("player {} reported the state of player {} - using the connection id",
+						connectionId, messagePlayerUpdate.getPlayerId());
+			}
+			if (logger.isTraceEnabled()) {
+				logger.trace("playerData received from {}: {}", messagePlayerUpdate.getPlayerId(), messagePlayerUpdate.getItemData());
+			}
+			// the session filters the hits of the message before they
+			// go out, so a stale or repeated hit is not relayed twice
+			playerManager.updatePlayer(connectionId, messagePlayerUpdate,
+					sessionManager::filterRelayedHits);
+			return;
+		}
+		if (message instanceof MessagePlayerState messagePlayerState) {
+			// a client reports its own full state (join/reconnect);
+			// trust the connection id, not the payload: a client must
+			// never be able to write the state of somebody else
+			for (PlayerState playerState : messagePlayerState.getPlayerStates()) {
+				if (playerState.getPlayerId() != connectionId) {
+					logger.error("player {} reported the state of player {} - using the connection id",
+							connectionId, playerState.getPlayerId());
+				}
+				sessionManager.playerUpdate(connectionId, playerState);
+			}
+			return;
+		}
+		if (message instanceof MessagePlayerReady messagePlayerReady) {
+			if (messagePlayerReady.getPlayerId() != connectionId) {
+				logger.error("player {} sent ready for player {}", connectionId, messagePlayerReady.getPlayerId());
+				return;
+			}
+			sessionManager.playerReady(connectionId);
+		}
+	}
 }

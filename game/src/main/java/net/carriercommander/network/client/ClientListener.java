@@ -65,88 +65,88 @@ import java.util.List;
  */
 public class ClientListener implements MessageListener<Client>, ClientStateListener {
 
-        private static final Logger logger = LoggerFactory.getLogger(ClientListener.class);
+	private static final Logger logger = LoggerFactory.getLogger(ClientListener.class);
 
-        private final SceneManager sceneManager;
-        private final PlayerData playerData;
-        private final SessionListener sessionListener;
+	private final SceneManager sceneManager;
+	private final PlayerData playerData;
+	private final SessionListener sessionListener;
 
-        /**
-         * Callbacks into {@link StateNetworkClient} for session-level events
-         * that must run on the update thread.
-         */
-        public interface SessionListener {
-                void onGameStart();
+	/**
+	 * Callbacks into {@link StateNetworkClient} for session-level events
+	 * that must run on the update thread.
+	 */
+	public interface SessionListener {
+		void onGameStart();
 
-                void onDisconnect();
-        }
+		void onDisconnect();
+	}
 
-        public ClientListener(SceneManager sceneManager, PlayerData playerData, SessionListener sessionListener) {
-                this.sceneManager = sceneManager;
-                this.playerData = playerData;
-                this.sessionListener = sessionListener;
-        }
+	public ClientListener(SceneManager sceneManager, PlayerData playerData, SessionListener sessionListener) {
+		this.sceneManager = sceneManager;
+		this.playerData = playerData;
+		this.sessionListener = sessionListener;
+	}
 
-        @Override
-        public void messageReceived(Client source, Message message) {
-                if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
-                        int playerId = messagePlayerUpdate.getPlayerId();
-                        sceneManager.updatePlayer(playerId, messagePlayerUpdate.getItemData());
-                        for (MessageHit hit : messagePlayerUpdate.getHits()) {
-                                sceneManager.applyHit(hit);
-                        }
-                        return;
-                }
-                if (message instanceof MessagePlayerAdded messagePlayerAdded) {
-                        playerData.setId(messagePlayerAdded.getId());
-                        sceneManager.setMyPlayerId(messagePlayerAdded.getId());
-                        logger.info("assigned player id {}", messagePlayerAdded.getId());
-                        // send our current items so the new player sees us immediately
-                        source.send(new MessagePlayerUpdate(playerData.getId(), playerData.getAllItems(), List.of()));
-                        return;
-                }
-                if (message instanceof MessagePlayerRemoved messagePlayerRemoved) {
-                        sceneManager.removePlayer(messagePlayerRemoved.getId());
-                        return;
-                }
-                if (message instanceof MessagePlayerState messagePlayerState) {
-                        // full world snapshot for a client which joined a running game (NET-8),
-                        // or the change of one player while the game is running
-                        logger.info("player state received: {} player states", messagePlayerState.getPlayerStates().size());
-                        // our own slice carries the health the host accepted for our
-                        // items, so a late join does not resurrect a sunk carrier and a
-                        // host correction converges on what everybody else sees
-                        playerData.syncHealthFromSnapshot(messagePlayerState.getPlayerStates());
-                        sceneManager.applyPlayerStates(messagePlayerState.getPlayerStates());
-                        return;
-                }
-                if (message instanceof MessageInitPlayer messageInitPlayer) {
-                        logger.info("init data received: start {}, {} islands, slot {}",
-                                        messageInitPlayer.getStartPosition(), messageInitPlayer.getIslands().size(),
-                                        messageInitPlayer.getPlayerSlot());
-                        sceneManager.init(messageInitPlayer.getStartPosition(), messageInitPlayer.getIslands(),
-                                        messageInitPlayer.getConnections());
-                        // the scene is attached when the game starts (all players
-                        // ready); confirm here that init has been processed
-                        source.send(new MessagePlayerReady(playerData.getId()));
-                        return;
-                }
-                if (message instanceof MessageGameStart) {
-                        logger.info("game start received");
-                        sceneManager.gameStarted();
-                        sessionListener.onGameStart();
-                }
-        }
+	@Override
+	public void messageReceived(Client source, Message message) {
+		if (message instanceof MessagePlayerUpdate messagePlayerUpdate) {
+			int playerId = messagePlayerUpdate.getPlayerId();
+			sceneManager.updatePlayer(playerId, messagePlayerUpdate.getItemData());
+			for (MessageHit hit : messagePlayerUpdate.getHits()) {
+				sceneManager.applyHit(hit);
+			}
+			return;
+		}
+		if (message instanceof MessagePlayerAdded messagePlayerAdded) {
+			playerData.setId(messagePlayerAdded.getId());
+			sceneManager.setMyPlayerId(messagePlayerAdded.getId());
+			logger.info("assigned player id {}", messagePlayerAdded.getId());
+			// send our current items so the new player sees us immediately
+			source.send(new MessagePlayerUpdate(playerData.getId(), playerData.getAllItems(), List.of()));
+			return;
+		}
+		if (message instanceof MessagePlayerRemoved messagePlayerRemoved) {
+			sceneManager.removePlayer(messagePlayerRemoved.getId());
+			return;
+		}
+		if (message instanceof MessagePlayerState messagePlayerState) {
+			// full world snapshot for a client which joined a running game (NET-8),
+			// or the change of one player while the game is running
+			logger.info("player state received: {} player states", messagePlayerState.getPlayerStates().size());
+			// our own slice carries the health the host accepted for our
+			// items, so a late join does not resurrect a sunk carrier and a
+			// host correction converges on what everybody else sees
+			playerData.syncHealthFromSnapshot(messagePlayerState.getPlayerStates());
+			sceneManager.applyPlayerStates(messagePlayerState.getPlayerStates());
+			return;
+		}
+		if (message instanceof MessageInitPlayer messageInitPlayer) {
+			logger.info("init data received: start {}, {} islands, slot {}",
+					messageInitPlayer.getStartPosition(), messageInitPlayer.getIslands().size(),
+					messageInitPlayer.getPlayerSlot());
+			sceneManager.init(messageInitPlayer.getStartPosition(), messageInitPlayer.getIslands(),
+					messageInitPlayer.getConnections());
+			// the scene is attached when the game starts (all players
+			// ready); confirm here that init has been processed
+			source.send(new MessagePlayerReady(playerData.getId()));
+			return;
+		}
+		if (message instanceof MessageGameStart) {
+			logger.info("game start received");
+			sceneManager.gameStarted();
+			sessionListener.onGameStart();
+		}
+	}
 
-        @Override
-        public void clientConnected(Client source) {
-                // connection id is assigned here; the state listener in
-                // StateNetworkClient sets up the player id and update message
-        }
+	@Override
+	public void clientConnected(Client source) {
+		// connection id is assigned here; the state listener in
+		// StateNetworkClient sets up the player id and update message
+	}
 
-        @Override
-        public void clientDisconnected(Client source, DisconnectInfo info) {
-                logger.warn("disconnected from host: {}", info != null ? info.reason : "unknown");
-                sessionListener.onDisconnect();
-        }
+	@Override
+	public void clientDisconnected(Client source, DisconnectInfo info) {
+		logger.warn("disconnected from host: {}", info != null ? info.reason : "unknown");
+		sessionListener.onDisconnect();
+	}
 }

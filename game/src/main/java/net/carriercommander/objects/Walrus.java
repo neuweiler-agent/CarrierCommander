@@ -81,7 +81,7 @@ public class Walrus extends PlayerItem {
 		assetManager.registerLoader(FbxLoader.class, "fbx");
 		Spatial model = assetManager.loadModel("Models/Walrus/walrus.fbx");
 		model.scale(0.05f);
-		model.move(0,-.6f,0);
+		model.move(0, -.6f, 0);
 		model.updateModelBound();
 		model.setShadowMode(ShadowMode.CastAndReceive);
 		logger.debug("vertices: {} triangles: {}", model.getVertexCount(), model.getTriangleCount());

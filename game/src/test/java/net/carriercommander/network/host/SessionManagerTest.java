@@ -222,7 +222,7 @@ class SessionManagerTest {
 	 * second hit is a distinct one.
 	 */
 	private static MessageHit hit(int attacker, String target, String weapon,
-			int session) {
+								  int session) {
 		return new MessageHit(attacker, weapon, target + "_" + weapon, attacker,
 				DamageModel.ITEM, 10, session);
 	}
@@ -311,7 +311,7 @@ class SessionManagerTest {
 			if (proxy == null) {
 				proxy = (Server) java.lang.reflect.Proxy.newProxyInstance(
 						getClass().getClassLoader(),
-						new Class<?>[] { Server.class },
+						new Class<?>[]{Server.class},
 						(p, method, args) -> {
 							if (method.getName().equals("broadcast")) {
 								Message message = (Message) args[args.length - 1];
@@ -378,7 +378,7 @@ class SessionManagerTest {
 		com.jme3.network.HostedConnection proxy() {
 			return (com.jme3.network.HostedConnection) java.lang.reflect.Proxy.newProxyInstance(
 					getClass().getClassLoader(),
-					new Class<?>[] { com.jme3.network.HostedConnection.class },
+					new Class<?>[]{com.jme3.network.HostedConnection.class},
 					this);
 		}
 

@@ -109,7 +109,7 @@ public class Carrier extends PlayerItem {
 		audio.setPositional(true);
 		audio.setRefDistance(20);
 		audio.setMaxDistance(5000);
-		audio.setLocalTranslation(0,0,-LENGTH + 20);
+		audio.setLocalTranslation(0, 0, -LENGTH + 20);
 		audio.setVolume(0);
 		this.attachChild(audio);
 		audio.play();

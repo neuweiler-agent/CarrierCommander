@@ -36,49 +36,53 @@ package net.carriercommander.network;
  */
 public interface NetworkConstants {
 
-        /** How often player item states are sampled and sent, in Hz. */
-        int UPDATE_RATE = 20;
+	/**
+	 * How often player item states are sampled and sent, in Hz.
+	 */
+	int UPDATE_RATE = 20;
 
-        /** Interval between update ticks in seconds. */
-        float UPDATE_INTERVAL = 1f / UPDATE_RATE;
+	/**
+	 * Interval between update ticks in seconds.
+	 */
+	float UPDATE_INTERVAL = 1f / UPDATE_RATE;
 
-        /**
-         * Maximum age (seconds) of a remote item's last update before it is
-         * considered lost (player vanished without a removal message).
-         */
-        float ITEM_GHOST_TIMEOUT = 10f;
+	/**
+	 * Maximum age (seconds) of a remote item's last update before it is
+	 * considered lost (player vanished without a removal message).
+	 */
+	float ITEM_GHOST_TIMEOUT = 10f;
 
-        /**
-         * Maximum distance (units) a remote item may drift from its last
-         * known position while dead-reckoning before it snaps to the next
-         * server update instead.
-         */
-        float INTERPOLATION_SNAP_DISTANCE = 150f;
+	/**
+	 * Maximum distance (units) a remote item may drift from its last
+	 * known position while dead-reckoning before it snaps to the next
+	 * server update instead.
+	 */
+	float INTERPOLATION_SNAP_DISTANCE = 150f;
 
-        /**
-         * Minimum time (seconds) between two hits an item takes credit for, so a
-         * single physics contact reported over several ticks does not shred it.
-         */
-        float HIT_COOLDOWN = 0.25f;
+	/**
+	 * Minimum time (seconds) between two hits an item takes credit for, so a
+	 * single physics contact reported over several ticks does not shred it.
+	 */
+	float HIT_COOLDOWN = 0.25f;
 
-        /**
-         * How long (seconds) a client remembers an applied hit, so the same
-         * relayed message is not applied twice while its victim is still in
-         * the scene.
-         */
-        float HIT_MEMORY = 10f;
+	/**
+	 * How long (seconds) a client remembers an applied hit, so the same
+	 * relayed message is not applied twice while its victim is still in
+	 * the scene.
+	 */
+	float HIT_MEMORY = 10f;
 
-        /**
-         * Health points a forged update may give an item back in one update,
-         * i.e. per 1/20 s tick: the host clamps anything above it, so a repair
-         * is a trickle instead of a jump back to full health.
-         */
-        int REPAIR_PER_UPDATE = 10;
+	/**
+	 * Health points a forged update may give an item back in one update,
+	 * i.e. per 1/20 s tick: the host clamps anything above it, so a repair
+	 * is a trickle instead of a jump back to full health.
+	 */
+	int REPAIR_PER_UPDATE = 10;
 
-        /**
-         * How many relayed hits the host remembers before it drops the least
-         * recently used ones, so a long game does not grow the bookkeeping
-         * without bound.
-         */
-        int RELAYED_HITS_MEMORY = 1000;
+	/**
+	 * How many relayed hits the host remembers before it drops the least
+	 * recently used ones, so a long game does not grow the bookkeeping
+	 * without bound.
+	 */
+	int RELAYED_HITS_MEMORY = 1000;
 }
